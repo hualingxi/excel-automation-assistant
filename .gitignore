@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 清洗产物不入库，但保留目录
+data/processed/*
+!data/processed/.gitkeep
+
+# Excel 临时文件
+~$*.xlsx
+
+.DS_Store
+.idea/
+.vscode/
