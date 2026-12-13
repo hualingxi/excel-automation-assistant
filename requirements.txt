@@ -1,3 +1,6 @@
 pandas>=2.0
 openpyxl>=3.1
-openai python-dotenv
+openai 
+python-dotenv
+python-docx
+reportlab

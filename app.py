@@ -8,6 +8,10 @@ import streamlit as st
 from src.cleaner import clean_orders
 from src.analytics import analyze_sales
 from src.ai_report import generate_ai_report
+from src.exporter import (
+    create_word_report,
+    create_pdf_report
+)
 st.title("Excel 智能自动化助手")
 st.write("上传订单表，预览并清洗数据，再下载处理结果。")
 
@@ -21,6 +25,7 @@ if uploaded is not None:
     if st.session_state.get("file_id") != file_id:
         st.session_state["file_id"] = file_id
         st.session_state.pop("result", None)
+        st.session_state.pop("ai_report", None)
 
     try:
         df = pd.read_excel(BytesIO(file_bytes), dtype={"订单号": str})
@@ -193,3 +198,53 @@ if uploaded is not None:
             file_name="cleaned_orders.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
+
+        # =========================
+        # Word 和 PDF 报告导出
+        # =========================
+
+        st.subheader("六、下载经营分析报告")
+
+        ai_report = st.session_state.get("ai_report")
+
+        if ai_report and not cleaned_df.empty:
+
+            col1, col2 = st.columns(2)
+
+            # 生成 Word
+            with col1:
+                word_data = create_word_report(
+                    report,
+                    sales_report,
+                    product_stats,
+                    ai_report
+                )
+
+                st.download_button(
+                    label="下载 Word 报告",
+                    data=word_data,
+                    file_name="电商经营分析报告.docx",
+                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    use_container_width=True
+                )
+
+            # 生成 PDF
+            with col2:
+                pdf_data = create_pdf_report(
+                    report,
+                    sales_report,
+                    product_stats,
+                    ai_report
+                )
+
+                st.download_button(
+                    label="下载 PDF 报告",
+                    data=pdf_data,
+                    file_name="电商经营分析报告.pdf",
+                    mime="application/pdf",
+                    use_container_width=True
+                )
+
+        else:
+            st.info("请先生成 AI 经营分析报告，再下载 Word 或 PDF。")
+
