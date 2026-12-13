@@ -13,3 +13,10 @@ data/processed/*
 .DS_Store
 .idea/
 .vscode/
+
+# 环境变量（含 API Key，不要提交）
+.env
+.env
+.streamlit/secrets.toml
+__pycache__/
+*.pyc

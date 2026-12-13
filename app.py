@@ -7,6 +7,7 @@ import streamlit as st
 
 from src.cleaner import clean_orders
 from src.analytics import analyze_sales
+from src.ai_report import generate_ai_report
 st.title("Excel 智能自动化助手")
 st.write("上传订单表，预览并清洗数据，再下载处理结果。")
 
@@ -150,14 +151,41 @@ if uploaded is not None:
                 use_container_width=True
             )
 
+            # =========================
+            # 4. AI 自动生成经营分析报告
+            # =========================
+
+            st.subheader("四、AI 经营分析报告")
+
+            if st.button("生成 AI 经营分析报告"):
+
+                with st.spinner("AI 正在分析销售数据，请稍候..."):
+
+                    try:
+                        ai_report = generate_ai_report(
+                            sales_report,
+                            product_stats
+                        )
+
+                        st.session_state["ai_report"] = ai_report
+
+                    except Exception as e:
+                        st.error(f"AI 分析失败：{e}")
+
+            # 显示报告
+            if st.session_state.get("ai_report"):
+                st.markdown(
+                    st.session_state["ai_report"]
+                )
+
         else:
             st.warning("清洗后没有有效数据，无法进行销售分析。")
 
         # =========================
-        # 4. 下载清洗结果
+        # 5. 下载清洗结果
         # =========================
 
-        st.subheader("四、下载处理结果")
+        st.subheader("五、下载处理结果")
 
         st.download_button(
             "下载清洗后的 Excel",
