@@ -4,7 +4,8 @@ import hashlib
 import altair as alt
 import pandas as pd
 import streamlit as st
-
+import streamlit.components.v1 as components
+from src.validator import validate_orders
 from src.cleaner import clean_orders
 from src.analytics import analyze_sales
 from src.ai_report import generate_ai_report
@@ -12,14 +13,71 @@ from src.exporter import (
     create_word_report,
     create_pdf_report
 )
-st.title("Excel 智能自动化助手")
-st.write("上传订单表，预览并清洗数据，再下载处理结果。")
 
-uploaded = st.file_uploader("选择 Excel 文件", type=["xlsx"])
+st.set_page_config(
+    page_title="Excel 智能自动化助手",
+    page_icon="📊",
+    layout="wide"
+)
 
-if uploaded is not None:
+# Streamlit 默认 <html lang="en">，浏览器会把它当英文页并自动翻译
+# 这里在 iframe 里改写父页面的语言声明，并加上 notranslate 标记
+components.html(
+    """
+    <script>
+    (function () {
+        const doc = window.parent.document;
+        doc.documentElement.lang = "zh-CN";
+        doc.documentElement.setAttribute("translate", "no");
+
+        let meta = doc.querySelector('meta[name="google"]');
+        if (!meta) {
+            meta = doc.createElement("meta");
+            meta.name = "google";
+            meta.content = "notranslate";
+            doc.head.appendChild(meta);
+        }
+
+        doc.body.classList.add("notranslate");
+        doc.documentElement.classList.add("notranslate");
+    })();
+    </script>
+    """,
+    height=0,
+)
+st.title("📊 Excel 智能自动化助手")
+
+st.caption(
+    "一站式 Excel 数据清洗、销售分析、AI 经营报告生成工具"
+)
+
+st.info(
+    "上传电商订单 Excel 文件，即可自动完成数据清洗、"
+    "销售统计和 AI 经营分析。"
+)
+
+with st.sidebar:
+    st.subheader("AI 设置")
+    st.caption(
+        "如果已经通过 .env 或 Streamlit Secrets 配置了 DEEPSEEK_API_KEY，"
+        "这里可以留空；否则填入你自己的 DeepSeek API Key。"
+    )
+    user_api_key = st.text_input(
+        "DeepSeek API Key",
+        type="password",
+        key="user_api_key",
+        help="只保存在当前浏览器会话，刷新页面后需要重新填写。",
+    )
+
+uploaded_file = st.file_uploader(
+    "请选择需要处理的 Excel 文件",
+    type=["xlsx"],
+    help="目前支持 .xlsx 格式的 Excel 文件"
+)
+
+if uploaded_file is not None:
     # 用文件内容识别是否换了文件，避免显示上一次的结果
-    file_bytes = uploaded.getvalue()
+    file_bytes = uploaded_file.getvalue()
     file_id = hashlib.sha256(file_bytes).hexdigest()
 
     if st.session_state.get("file_id") != file_id:
@@ -33,15 +91,33 @@ if uploaded is not None:
         st.error(f"读取文件失败：{e}")
         st.stop()
 
+    # 检查 Excel 数据
+    errors, warnings = validate_orders(df)
+
+    # 如果有错误，显示错误信息
+    if errors:
+
+        st.error("Excel 文件存在问题，请修改后重新上传。")
+
+        for error in errors:
+            st.write("❌", error)
+
+        st.stop()
+
+    # 如果有警告，提醒用户；这些数据问题会在清洗时自动处理，不阻止继续
+    if warnings:
+
+        st.warning("发现一些需要注意的数据，清洗时会自动处理：")
+
+        for warning in warnings:
+            st.write("⚠️", warning)
+
+        st.info("可以继续，点击下方「开始清洗」。")
+    else:
+        st.success("数据格式检查通过，可以开始清洗！")
+
     st.subheader("原始数据")
     st.dataframe(df)
-
-    required = ["订单号", "商品", "数量", "单价"]
-    missing = [col for col in required if col not in df.columns]
-
-    if missing:
-        st.error("缺少必要列：" + "、".join(missing))
-        st.stop()
 
     if st.button("开始清洗"):
         try:
@@ -160,21 +236,28 @@ if uploaded is not None:
             # 4. AI 自动生成经营分析报告
             # =========================
 
-            st.subheader("四、AI 经营分析报告")
-
-            if st.button("生成 AI 经营分析报告"):
+            if st.button(
+                "✨ 生成 AI 经营分析报告",
+                use_container_width=True
+            ):
 
                 with st.spinner("AI 正在分析销售数据，请稍候..."):
 
                     try:
                         ai_report = generate_ai_report(
                             sales_report,
-                            product_stats
+                            product_stats,
+                            api_key=user_api_key or None
                         )
+
+                        if not str(ai_report).strip():
+                            raise ValueError("AI 返回了空内容")
 
                         st.session_state["ai_report"] = ai_report
 
                     except Exception as e:
+                        # AI 失败时清掉旧报告，避免旧内容误导用户
+                        st.session_state.pop("ai_report", None)
                         st.error(f"AI 分析失败：{e}")
 
             # 显示报告

@@ -10,15 +10,35 @@ from openai import OpenAI
 load_dotenv()
 
 
-def generate_ai_report(sales_report, product_stats):
+def _resolve_api_key(api_key=None):
+    """按优先级获取 API Key：页面输入 > .env/环境变量 > Streamlit Secrets。"""
+    if api_key and str(api_key).strip():
+        return str(api_key).strip()
+
+    env_key = os.getenv("DEEPSEEK_API_KEY")
+    if env_key and env_key.strip():
+        return env_key.strip()
+
+    # 部署到 Streamlit Cloud 等平台时，Key 通常放在 Secrets 里
+    try:
+        import streamlit as st
+
+        secret_key = st.secrets["DEEPSEEK_API_KEY"]
+        if secret_key:
+            return str(secret_key).strip()
+    except Exception:
+        pass
+
+    raise ValueError(
+        "没有找到 DEEPSEEK_API_KEY：请在 .env 或 Streamlit Secrets 中配置，"
+        "或在页面左侧栏填入你的 API Key"
+    )
+
+
+def generate_ai_report(sales_report, product_stats, api_key=None):
 
     # 读取 API Key
-    api_key = os.getenv("DEEPSEEK_API_KEY")
-
-    if not api_key:
-        raise ValueError(
-            "没有找到 DEEPSEEK_API_KEY，请检查 .env 文件"
-        )
+    api_key = _resolve_api_key(api_key)
 
     # 创建 AI 客户端
     client = OpenAI(
@@ -89,5 +109,8 @@ def generate_ai_report(sales_report, product_stats):
 
     # 提取 AI 返回的报告
     report = response.choices[0].message.content
+
+    if not report or not str(report).strip():
+        raise ValueError("AI 没有返回任何内容，请稍后重试。")
 
     return report
